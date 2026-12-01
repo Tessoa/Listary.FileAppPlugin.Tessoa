@@ -7,14 +7,15 @@ namespace Listary.FileAppPlugin.Tessoa
     /// Listary file application plugin for tessoa.
     ///
     /// <para>
-    ///   tessoa is a file manager, so it acts as a source of opened folders (Quick Switch reads
-    ///   from it) rather than a Quick Switch target.
+    ///   tessoa is a file manager, so its windows act as a source of opened folders (Quick Switch
+    ///   reads from them) rather than as Quick Switch targets. The one exception is the window
+    ///   tessoa shows in place of the system Open and Save As dialogs: that window is a file
+    ///   dialog, and the companion plugin <c>Tessoa.FileDialog</c> binds it. This plugin leaves
+    ///   it alone, so each window has exactly one role.
     /// </para>
     /// </summary>
     public class TessoaPlugin : IFileAppPlugin, IOpenFolder, IOpenFolderAndSelectFile
     {
-        private const string ExecutableName = "\\tessoa.exe";
-
         private IFileAppPluginHost _host;
         private TessoaLauncher _launcher;
 
@@ -48,24 +49,23 @@ namespace Listary.FileAppPlugin.Tessoa
 
         public IFileWindow BindFileWindow(IntPtr hWnd)
         {
-            if (!Win32Utils.IsTopLevelWindow(hWnd))
+            var window = Win32Utils.TessoaWindow(hWnd);
+            if (window == null)
             {
                 return null;
             }
-
-            int processId = Win32Utils.GetProcessId(hWnd);
-            if (processId == 0)
-            {
-                return null;
-            }
-
-            string path = Win32Utils.GetProcessPath(processId);
-            if (!path.EndsWith(ExecutableName, StringComparison.OrdinalIgnoreCase))
-            {
-                return null;
-            }
+            var (processId, path) = window.Value;
 
             _launcher.RememberExecutable(path);
+
+            // tessoa's file dialog belongs to the file dialog plugin. Binding it here as well
+            // would make it a Quick Switch source, and a jump would go to a new tab in a main
+            // window instead of the dialog.
+            if (Win32Utils.IsPickerWindow(hWnd))
+            {
+                PluginLog.Trace(_host?.Logger, "BindFileWindow({Handle}) -> file dialog, left to Tessoa.FileDialog", hWnd);
+                return null;
+            }
 
             PluginLog.Trace(_host?.Logger, "BindFileWindow({Handle}) -> pid {ProcessId}",
                             hWnd, processId);

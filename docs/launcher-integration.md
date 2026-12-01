@@ -37,6 +37,22 @@ tessoa also runs helper processes with the same image name (for example a shell 
 host started with `--shell-menu-host=`). They have no visible top-level window. Start from the
 window, not from a process list, and they will not get in the way.
 
+### File manager window or file dialog
+
+tessoa can take over the system Open and Save As dialogs. An application that asks for one then
+gets a tessoa window instead of the system dialog. That window has the window class
+`tessoa.picker`; every other tessoa window keeps the default class `Window Class`.
+
+```
+GetClassName(hwnd)  ->  "tessoa.picker"  means a file dialog
+```
+
+Treat the two kinds differently. A main window is a place the user has been: a source for
+"jump the dialog to the folder I have open". A file dialog is the target of such a jump, and
+should not be offered as a source. tessoa answers for a file dialog only when you name its
+window (§2), and moves it in place with a tab-level request (§3). Both need file application
+API 3 (§4). Builds before that give the dialog the default class too.
+
 ## 2. Read: the query pipe
 
 ### Pipe name
@@ -93,6 +109,9 @@ guess. tessoa itself never answers with a different window's folder when you nam
 
 During the first second or two after start-up, before the first window exists, the answer is
 also empty.
+
+A file dialog (§1) is answered only when you name it with `hwnd`. Without `hwnd` the answer is
+always about a main window, even when the dialog has the focus.
 
 ### `op query-tabs`: every folder tab of a window
 
@@ -209,6 +228,12 @@ earlier may have gone stale. The fallback still lands somewhere sensible.
 **Ask for "current" at the moment you act.** Use `--in-tab=<hwnd>` rather than remembering the
 current tab's id: the user may have switched tabs while typing into your search box.
 
+For a file dialog (§1) use `--in-tab=<hwnd>`. It moves the dialog in place; in a Save As dialog
+the file name typed so far stays, and keyboard focus stays in the name box. Check that the
+running tessoa reports API 3 first. An older one does not find the dialog among its windows and
+falls back to the application level, which opens the folder in a main window behind the dialog.
+For the same reason, do not retry a dialog request without the scope after exit code 1.
+
 ### Exit codes
 
 | Code | Meaning | What to do |
@@ -231,6 +256,7 @@ unknown flags and opens a window, so the probe itself changes the user's screen.
 | Reading the current folder (`query-cwd`) | The pipe exists. Available since tessoa 0.22.0. |
 | `--open-window=` / `--reveal-window=` (API 1) | The `Comments` field of the executable's version resource contains exactly `tessoa-file-app-api=1`. Read it from the file without starting it. |
 | `query-tabs`, `--in-window=`, `--in-tab=` (API 2) | Send `query-tabs` to the **running** process. A first line of `api 2` or higher means supported; an empty frame means not supported. Available since tessoa 0.31.2. |
+| File dialogs answer when named and move with `--in-tab=` (API 3) | The same `query-tabs` answer starts with `api 3` or higher. |
 
 The `Comments` marker stays at `=1` on purpose, because existing integrations compare it for
 equality. API 2 is reported by the running process instead, which is also more accurate: if the
@@ -269,6 +295,7 @@ capture the answer in scripts.
 - **Do not cache answers for long.** The folder changes whenever the user navigates. Re-ask when
   your UI opens; a cache of about a second is fine.
 - **One scope per request.** Give at most one of `--in-window=` and `--in-tab=`.
-- **Retry once on exit code 1, never on 2.**
+- **Retry once on exit code 1, never on 2.** Except for a file dialog: there, exit code 1 means
+  the dialog did not move, and a retry without the scope would open the folder somewhere else.
 - **The pipe only reads.** All actions go through the command line, so that they share tessoa's
   single-instance handling and foreground rules.

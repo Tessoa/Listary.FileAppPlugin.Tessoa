@@ -4,6 +4,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using Listary.FileAppPlugin;
 using Listary.FileAppPlugin.Tessoa;
 
 internal static class Program
@@ -49,7 +50,8 @@ internal static class Program
             object launcher = Activator.CreateInstance(type, BindingFlags.Instance | BindingFlags.NonPublic, null, new object[] { null }, null);
             var remember = type.GetMethod("RememberExecutable", BindingFlags.Instance | BindingFlags.NonPublic);
             var open = type.GetMethod("Open", BindingFlags.Instance | BindingFlags.NonPublic);
-            Func<string, bool, string, bool> launchIn = (path, select, scope) => ((Task<bool>)open.Invoke(launcher, new object[] { path, select, scope })).GetAwaiter().GetResult();
+            Func<string, bool, string, bool, bool> launchScoped = (path, select, scope, retry) => ((Task<bool>)open.Invoke(launcher, new object[] { path, select, scope, retry })).GetAwaiter().GetResult();
+            Func<string, bool, string, bool> launchIn = (path, select, scope) => launchScoped(path, select, scope, true);
             Func<string, bool, bool> launch = (path, select) => launchIn(path, select, null);
             Func<string> captured = () => { string t = File.ReadAllText(capture); File.Delete(capture); return t; };
             string self = Assembly.GetExecutingAssembly().Location;
@@ -69,6 +71,10 @@ internal static class Program
             Check(launchIn(folder, false, "--in-window=123"), "a scope the running tessoa drops must be retried without it");
             Check(captured() == "--open-window=" + folder + "|--in-window=123\n--open-window=" + folder + "\n",
                   "the retry must repeat the request without the scope, once");
+            // The file dialog plugin: a dialog that cannot be moved must not turn into a folder
+            // opened in a main window behind it.
+            Check(!launchScoped(folder, false, "--in-tab=123", false), "a dialog request the running tessoa drops must fail");
+            Check(captured() == "--open-window=" + folder + "|--in-tab=123\n", "a dialog request must not be retried without its scope");
             Environment.SetEnvironmentVariable("TESSOA_TEST_REJECT_SCOPE", null);
             Check(launch(folder, true), "revealing a folder failed");
             Environment.SetEnvironmentVariable("TESSOA_TEST_EXIT", "7");
@@ -82,7 +88,8 @@ internal static class Program
             Check(!launch(folder, false), "a build without the capability marker must not be launched");
             Check(!File.Exists(capture), "nothing may be started once the request is rejected");
             CheckTabParsing();
-            Console.WriteLine("PASS: argument quoting, real child-process argv, open/reveal, scoped open and retry, invalid paths, capability check, tab listing parser.");
+            CheckFileDialog();
+            Console.WriteLine("PASS: argument quoting, real child-process argv, open/reveal, scoped open and retry, invalid paths, capability check, tab listing parser, file dialog recognition and capability gate.");
             return 0;
         }
         finally
@@ -114,6 +121,72 @@ internal static class Program
         Check(tabs.Count == 2, "malformed and unknown lines must be skipped");
         Check((ulong)get(tabs[0], "Uid") == 17UL && (bool)get(tabs[0], "IsCurrent") && (string)get(tabs[0], "Folder") == "D:\\中文 空格", "first tab");
         Check((ulong)get(tabs[1], "Uid") == 23UL && !(bool)get(tabs[1], "IsCurrent") && (string)get(tabs[1], "Folder") == "C:\\dl", "second tab");
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct WndClass
+    {
+        public uint Style;
+        public IntPtr WndProc;
+        public int ClsExtra, WndExtra;
+        public IntPtr Instance, Icon, Cursor, Background;
+        public string MenuName, ClassName;
+    }
+
+    private delegate IntPtr WndProcFn(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern ushort RegisterClassW(ref WndClass wc);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr CreateWindowExW(uint exStyle, string className, string title, uint style, int x, int y, int w, int h,
+                                                 IntPtr parent, IntPtr menu, IntPtr instance, IntPtr param);
+    [DllImport("user32.dll")]
+    private static extern bool DestroyWindow(IntPtr hWnd);
+    [DllImport("user32.dll")]
+    private static extern IntPtr DefWindowProcW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetModuleHandleW(IntPtr name);
+
+    private static readonly WndProcFn DefProc = DefWindowProcW;
+
+    /// <summary>
+    /// tessoa's file dialog is told apart by its window class, and only a tessoa that reports
+    /// API 3 or later can move it.
+    /// </summary>
+    private static void CheckFileDialog()
+    {
+        var utils = typeof(TessoaPlugin).Assembly.GetType("Listary.FileAppPlugin.Tessoa.Win32Utils", true);
+        Check((string)utils.GetField("PickerWindowClass", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null) == "tessoa.picker",
+              "the class name must match PICKER_WINDOW_CLASS in tessoa's src/pick.rs");
+        var isPicker = utils.GetMethod("IsPickerWindow", BindingFlags.Static | BindingFlags.Public);
+        Func<string, bool> probe = className =>
+        {
+            var wc = new WndClass { WndProc = Marshal.GetFunctionPointerForDelegate(DefProc), Instance = GetModuleHandleW(IntPtr.Zero), ClassName = className };
+            RegisterClassW(ref wc);
+            IntPtr hWnd = CreateWindowExW(0, className, "probe", 0, 0, 0, 10, 10, IntPtr.Zero, IntPtr.Zero, wc.Instance, IntPtr.Zero);
+            Check(hWnd != IntPtr.Zero, "could not create a probe window of class " + className);
+            try { return (bool)isPicker.Invoke(null, new object[] { hWnd }); }
+            finally { DestroyWindow(hWnd); }
+        };
+        Check(probe("tessoa.picker"), "a window of the dialog class must be recognized");
+        Check(!probe("Window Class"), "a tessoa main window must not be taken for the dialog");
+        Check(!probe("tessoa.picker2"), "the class must match exactly");
+
+        // The dialog assembly carries its own copy of TabList, so parse with that copy.
+        var dialogAssembly = typeof(Listary.FileAppPlugin.Tessoa.FileDialog.TessoaDialogPlugin).Assembly;
+        var dialogParse = dialogAssembly.GetType("Listary.FileAppPlugin.Tessoa.TessoaQuery", true).GetMethod("ParseTabs", BindingFlags.Static | BindingFlags.NonPublic);
+        var canMove = typeof(Listary.FileAppPlugin.Tessoa.FileDialog.TessoaDialogWindow).GetMethod("CanMoveDialog", BindingFlags.Static | BindingFlags.NonPublic);
+        Func<string, bool> gate = answer => (bool)canMove.Invoke(null, new[] { dialogParse.Invoke(null, new object[] { answer }) });
+        Check(!gate(""), "a tessoa that cannot list tabs cannot move its dialog");
+        Check(!gate("api 2\n"), "API 2 does not know its dialog and would open the folder in a main window");
+        Check(gate("api 3\ntab 4 c C:\\x\n"), "API 3 moves the dialog");
+        Check(gate("api 3\n"), "a dialog on This PC lists no tab and can still be moved");
+
+        var plugin = new Listary.FileAppPlugin.Tessoa.FileDialog.TessoaDialogPlugin();
+        Check(plugin.IsQuickSwitchTarget && !plugin.IsOpenedFolderProvider && plugin.SearchBarType == SearchBarType.Fixed,
+              "the dialog plugin must declare a file dialog");
+        var manager = new TessoaPlugin();
+        Check(!manager.IsQuickSwitchTarget && manager.IsOpenedFolderProvider, "the main plugin must stay a file manager");
     }
 
     private static void Check(bool success, string message)

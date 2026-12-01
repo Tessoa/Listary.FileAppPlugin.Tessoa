@@ -21,6 +21,25 @@ namespace Listary.FileAppPlugin.Tessoa
         [DllImport("user32.dll")]
         private static extern int GetWindowTextLength(IntPtr hWnd);
 
+        [DllImport("user32.dll")]
+        private static extern bool IsWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassNameW(IntPtr hWnd, StringBuilder className, int maxCount);
+
+        /// <summary>
+        /// Window class of tessoa's file dialog: the window that stands in for the system Open
+        /// and Save As dialogs once tessoa has taken them over. tessoa's other windows keep
+        /// winit's default class.
+        /// </summary>
+        /// <remarks>
+        /// Mirrors <c>PICKER_WINDOW_CLASS</c> in tessoa's <c>src/pick.rs</c>. Nothing checks that
+        /// the two copies agree, so change both together. Older tessoa builds give the file
+        /// dialog the default class as well; there it stays with the file manager plugin, as
+        /// before.
+        /// </remarks>
+        internal const string PickerWindowClass = "tessoa.picker";
+
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern IntPtr OpenProcess(uint desiredAccess, bool inheritHandle, uint processId);
 
@@ -60,6 +79,40 @@ namespace Listary.FileAppPlugin.Tessoa
             {
                 CloseHandle(process);
             }
+        }
+
+        /// <summary>Whether <paramref name="hWnd"/> still names a window.</summary>
+        public static bool Exists(IntPtr hWnd) => IsWindow(hWnd);
+
+        /// <summary>Whether <paramref name="hWnd"/> is a tessoa file dialog (see <see cref="PickerWindowClass"/>).</summary>
+        public static bool IsPickerWindow(IntPtr hWnd)
+        {
+            var name = new StringBuilder(64);
+            return GetClassNameW(hWnd, name, name.Capacity) > 0
+                && string.Equals(name.ToString(), PickerWindowClass, StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// The process id and executable path behind a visible, titled, top-level tessoa window,
+        /// or <c>null</c> for any other window.
+        /// </summary>
+        public static (int ProcessId, string Path)? TessoaWindow(IntPtr hWnd)
+        {
+            if (!IsTopLevelWindow(hWnd))
+            {
+                return null;
+            }
+            int processId = GetProcessId(hWnd);
+            if (processId == 0)
+            {
+                return null;
+            }
+            string path = GetProcessPath(processId);
+            if (!path.EndsWith("\\tessoa.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+            return (processId, path);
         }
 
         /// <summary>A visible, titled, top-level window (as opposed to a popup or a child).</summary>

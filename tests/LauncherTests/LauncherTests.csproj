@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../Listary.FileAppPlugin.Tessoa/Listary.FileAppPlugin.Tessoa.csproj" />
+    <ProjectReference Include="../../Listary.FileAppPlugin.Tessoa.FileDialog/Listary.FileAppPlugin.Tessoa.FileDialog.csproj" />
   </ItemGroup>
 </Project>

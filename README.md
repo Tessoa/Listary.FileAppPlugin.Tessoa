@@ -34,6 +34,25 @@ Version 0.3.0 adds the tab and window levels:
 These need file application API 2 in the running tessoa, available since tessoa 0.31.2 (see
 Requirements). Against an older tessoa the plugin behaves as 0.2.0 did.
 
+Version 0.4.0 adds a second plugin, **Tessoa.FileDialog**, for tessoa's Open and Save As dialogs.
+tessoa can take over the system file dialogs; an application that asks for one then gets a
+tessoa window, which Listary did not recognize as a file dialog. With Tessoa.FileDialog
+installed, Quick Switch works there as it does in the system dialogs:
+
+- The dialog jumps to the folder of the file manager window used last (Explorer, tessoa or any
+  other source), automatically when it opens and again on the Quick Switch hotkey (Ctrl+G).
+- Picking a folder in the search bar attached to the dialog moves the dialog there. Picking a
+  file moves to its folder and selects it; the user still confirms.
+- The dialog moves in place. In Save As the file name typed so far stays, and keyboard focus
+  stays in the name box.
+
+The Listary SDK decides "file manager or file dialog" once per plugin, and tessoa needs both
+answers: its main windows are Quick Switch sources and must not be moved, its dialog is a target.
+Hence two plugins, the same split Listary uses for WinRAR's extract dialog. The dialog is told
+apart by its window class, `tessoa.picker`; the file manager plugin leaves it alone. This needs
+file application API 3 in the running tessoa (see Requirements). Against an older tessoa the
+dialog plugin does nothing and the dialog behaves as before.
+
 ### What Listary 6.3.5 actually calls
 
 Checked against Listary 6.3.5.94:
@@ -93,6 +112,8 @@ frame, which is how the plugin tells the two apart without launching anything.
 - For listing every tab and for window- and tab-level opening, use tessoa 0.31.2 or later,
   which reports **file application API 2** (the `api` line above). The PE `Comments` marker stays
   `tessoa-file-app-api=1` so that plugin 0.2.0 keeps working with newer tessoa builds.
+- For Quick Switch in tessoa's Open and Save As dialogs, use a tessoa build that reports
+  **file application API 3**, with the takeover of the system file dialogs turned on.
 - Listary with file application plugin support.
 - .NET Framework 4.8.
 
@@ -102,18 +123,21 @@ frame, which is how the plugin tells the two apart without launching anything.
 dotnet build -c Release
 ```
 
-Output: `Listary.FileAppPlugin.Tessoa\bin\Release\net48`
+Output: `Listary.FileAppPlugin.Tessoa\bin\Release\net48` (file manager plugin) and
+`Listary.FileAppPlugin.Tessoa.FileDialog\bin\Release\net48` (file dialog plugin).
 
 ## Install
 
 Download the [latest release](https://github.com/Tessoa/Listary.FileAppPlugin.Tessoa/releases/latest)
-and unzip it, or build it yourself as above. Copy the `Listary.FileAppPlugin.Tessoa` folder into
-`<Listary>\FileAppPlugins`, restart Listary, then enable the plugin under
-**Listary options → Integration**.
+and unzip it, or build it yourself as above. Copy each plugin folder into
+`<Listary>\FileAppPlugins` as its own folder (for example `FileAppPlugins\Tessoa` and
+`FileAppPlugins\Tessoa.FileDialog`), restart Listary, then enable both plugins under
+**Listary options → Integration**. The file dialog plugin is only useful with tessoa's takeover of
+the system file dialogs turned on.
 
-The plugin locates tessoa through a previously bound window, Windows App Paths, or
+The plugins locate tessoa through a previously bound window, Windows App Paths, or
 `%LOCALAPPDATA%\tessoa\tessoa.exe`. For a portable installation, put the full path to
-`tessoa.exe` on one line in `tessoa-path.txt` next to the plugin DLL. This explicit path takes
+`tessoa.exe` on one line in `tessoa-path.txt` next to each plugin DLL. This explicit path takes
 precedence, including when tessoa is not running. An invalid explicit path fails without
 launching another installation.
 
@@ -216,8 +240,15 @@ then window, then application) rather than doing nothing. If the running tessoa 
 the executable the plugin found and rejects the scoped request (exit code 1), the plugin asks
 once more without the scope.
 
-The current-path pipe stays read-only. `IsQuickSwitchTarget` remains false: this is a file
-manager, not a file dialog.
+The current-path pipe stays read-only. In the file manager plugin `IsQuickSwitchTarget` remains
+false: tessoa's main windows are a file manager, not a file dialog.
+
+The file dialog plugin implements `IGetFolder`, `IOpenFolder`, `IOpenFolderAndSelectFile` and
+`IOpenFile` on the dialog's current tab, all through `--in-tab=<hwnd>`. It never retries without
+the scope and never falls back to the application level: a folder opened in a main window behind
+the dialog would look as if nothing happened. Before sending anything it checks that the dialog
+still exists and that the running tessoa reports API 3. tessoa's elevated dialog runs as
+`tessoa-picker.exe` and is not bound; Listary cannot reach elevated windows anyway.
 
 ## Regression checks
 
@@ -229,8 +260,10 @@ tests\LauncherTests\bin\Release\net48\LauncherTests.exe
 The tests check Windows argument quoting (including roots, Unicode and spaces), actual child
 process arguments, invalid paths and capability rejection without starting an older program.
 They also check that a scope travels as its own argument, that a rejected scoped request is
-retried once without it, and how `query-tabs` answers are parsed (empty frame, missing `api`
-line, malformed lines, paths with spaces).
+retried once without it (and not retried for a file dialog), and how `query-tabs` answers are
+parsed (empty frame, missing `api` line, malformed lines, paths with spaces). For the file dialog
+plugin they check the window class against a real window of each class, the API 3 gate, and that
+each plugin declares its own role.
 
 ## License
 

@@ -1,0 +1,16 @@
+{
+  "ManifestVersion": 1,
+
+  "Id": "Tessoa.FileDialog",
+  "PluginType": "FileAppPlugin",
+  "PluginVersion": "0.4.0",
+  "DisplayName": "tessoa File Dialog",
+  "Authors": [ "Tessoa" ],
+  "Description": "Listary file application plugin for the Open and Save As dialogs of tessoa, a GPU-accelerated file manager for Windows.",
+  "Homepage": "https://github.com/Tessoa/Listary.FileAppPlugin.Tessoa",
+  "Icon": "Icon.png",
+
+  "Api": "NetFramework",
+  "ApiVersion": 1,
+  "Entry": "Listary.FileAppPlugin.Tessoa.FileDialog.dll"
+}

@@ -41,7 +41,13 @@ namespace Listary.FileAppPlugin.Tessoa
         /// application-level behaviour. Pass a scope only after the running process has reported
         /// file application API 2 (see <see cref="TessoaQuery.GetTabs"/>).
         /// </param>
-        internal Task<bool> Open(string path, bool select, string scope = null) => Task.Run(() =>
+        /// <param name="retryWithoutScope">
+        /// Whether a scoped request the running tessoa turns down (exit code 1) is asked again
+        /// without the scope. Right for a file manager window, where landing in some other tab
+        /// still takes the user to the folder. Wrong for a file dialog: the folder would open in
+        /// a main window while the dialog stays where it was.
+        /// </param>
+        internal Task<bool> Open(string path, bool select, string scope = null, bool retryWithoutScope = true) => Task.Run(() =>
         {
             try
             {
@@ -73,7 +79,7 @@ namespace Listary.FileAppPlugin.Tessoa
                 // Exit code 1 means the running instance did not take the request. With a scope
                 // that happens when the running instance predates it and drops the new request
                 // whole, so ask again without one rather than doing nothing.
-                if (code == 1 && scope != null)
+                if (code == 1 && scope != null && retryWithoutScope)
                 {
                     _logger?.LogWarning("[tessoa] The running tessoa did not take {Scope}; opening without it", scope);
                     code = Launch(executable, action);

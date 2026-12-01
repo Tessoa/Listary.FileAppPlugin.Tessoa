@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <AssemblyName>Listary.FileAppPlugin.Tessoa.FileDialog</AssemblyName>
+    <RootNamespace>Listary.FileAppPlugin.Tessoa.FileDialog</RootNamespace>
+    <Company>Tessoa</Company>
+    <Product>Listary file application plugin for tessoa's file dialog</Product>
+    <Copyright>Copyright (c) Tessoa</Copyright>
+    <Version>0.4.0</Version>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Listary.FileAppPlugin" Version="1.0.0" />
+    <!-- Reference assemblies for .NET Framework 4.8, so `dotnet build` works without Visual Studio. -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <!-- Listary loads each plugin folder on its own, so this plugin carries its own copy of the
+       pipe client, the launcher and the window helpers instead of referencing the other DLL. -->
+  <ItemGroup>
+    <Compile Include="..\Listary.FileAppPlugin.Tessoa\PluginLog.cs" Link="Shared\PluginLog.cs" />
+    <Compile Include="..\Listary.FileAppPlugin.Tessoa\TessoaLauncher.cs" Link="Shared\TessoaLauncher.cs" />
+    <Compile Include="..\Listary.FileAppPlugin.Tessoa\TessoaQuery.cs" Link="Shared\TessoaQuery.cs" />
+    <Compile Include="..\Listary.FileAppPlugin.Tessoa\Win32Utils.cs" Link="Shared\Win32Utils.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="ListaryPluginManifest.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\Listary.FileAppPlugin.Tessoa\Icon.png" Link="Icon.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>
