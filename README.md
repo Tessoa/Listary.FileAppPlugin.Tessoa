@@ -112,8 +112,8 @@ frame, which is how the plugin tells the two apart without launching anything.
 - For listing every tab and for window- and tab-level opening, use tessoa 0.31.2 or later,
   which reports **file application API 2** (the `api` line above). The PE `Comments` marker stays
   `tessoa-file-app-api=1` so that plugin 0.2.0 keeps working with newer tessoa builds.
-- For Quick Switch in tessoa's Open and Save As dialogs, use a tessoa build that reports
-  **file application API 3**, with the takeover of the system file dialogs turned on.
+- For Quick Switch in tessoa's Open and Save As dialogs, use tessoa 0.33.1 or later, which
+  reports **file application API 3**, with the takeover of the system file dialogs turned on.
 - Listary with file application plugin support.
 - .NET Framework 4.8.
 
