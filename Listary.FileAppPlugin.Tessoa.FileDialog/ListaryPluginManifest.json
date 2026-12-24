@@ -3,7 +3,7 @@
 
   "Id": "Tessoa.FileDialog",
   "PluginType": "FileAppPlugin",
-  "PluginVersion": "0.4.0",
+  "PluginVersion": "0.4.1",
   "DisplayName": "tessoa File Dialog",
   "Authors": [ "Tessoa" ],
   "Description": "Listary file application plugin for the Open and Save As dialogs of tessoa, a GPU-accelerated file manager for Windows.",
